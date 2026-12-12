@@ -49,7 +49,7 @@ const line=(title,desc,fn,n)=>btn('<b class="tile">'+icon(n)+'</b><span>'+title+
 const meter=(v,n)=>'<div class="progress"><div style="width:'+v/n*100+'%"></div></div>'
 function go(p=0){
  if(d.exam&&p!==3){if(!confirm('시험을 종료하고 현재 답안으로 제출할까요?'))return;return submit(false)}
- mode=p;selection=null;locked=false
+ attempt=null;mode=p;selection=null;locked=false
  if(p===2)idx=d.last
  if(p===4){reviewIds=[...d.wrong];idx=reviewIds[0]}
  render()
@@ -62,7 +62,7 @@ function render(){
 }
 function home(){
  let n=Object.keys(d.done).length,score=Object.values(d.done).filter(Boolean).length
- return '<section class="hero">'+$('#truck').innerHTML+'<div class="kicker">'+icon(2)+'1단원 · 물류정책기본법</div><h1>물류관리사 <br>법규 문제집</h1><p>물류의 범위와 사업 유형을 익혀요.</p>'+btn((d.read.length===6?'문제 풀기':d.read.length?'이어보기':'개념 학습')+icon(4),d.read.length===6?'go(2)':'go(1)','dark')+'</section><div class="grid"><section><h2>학습 현황</h2><div class="spread"><b>개념 '+d.read.length+' / 6</b><b>연습 '+n+' / 20</b></div>'+meter(d.read.length+n,26)+'<small>연습 정답 '+score+'개 · 남은 오답 '+d.wrong.length+'개</small>'+line('오답 복습',d.wrong.length?d.wrong.length+'문항 다시 풀기':'틀린 문항이 여기에 모입니다','go(4)',10)+'</section><section><h2>단원 학습</h2>'+line('기본 연습','OX · 10문항','jump(0)',2)+line('사례 연습','5지선다 · 10문항','jump(10)',1)+line('단원 모의시험',d.result?'최근 '+d.result.score+'점 · 결과 보기':'10문항 · 10분','go(3)',3)+'</section></div>'
+ return '<section class="hero">'+$('#truck').innerHTML+'<div class="kicker">'+icon(2)+'1단원 · 물류정책기본법</div><h1>물류관리사 <br>법규 문제집</h1><p>물류의 범위와 사업 유형을 익혀요.</p>'+btn((d.read.length===6?'문제 풀기':d.read.length?'이어보기':'개념 학습')+icon(4),d.read.length===6?'go(2)':'go(1)','dark')+'</section><div class="grid"><section><h2>학습 현황</h2><div class="spread"><b>개념 '+d.read.length+' / 6</b><b>연습 '+n+' / 20</b></div>'+meter(d.read.length+n,26)+'<small>연습 정답 '+score+'개 · 남은 오답 '+d.wrong.length+'개</small>'+line('오답 복습',d.wrong.length?d.wrong.length+'문항 다시 풀기':'틀린 문항이 여기에 모입니다','go(4)',10)+'</section><section><h2>단원 학습</h2>'+line('기본 연습','OX · 10문항 · 문항당 30초','jump(0)',2)+line('사례 연습','5지선다 · 10문항 · 문항당 60초','jump(10)',1)+line('단원 모의시험',d.result?'최근 '+d.result.score+'점 · 결과 보기':'10문항 · 10분','go(3)',3)+'</section></div>'
 }
 function card(){
  let j=d.card,[name,ref,q,desc,ex]=C[j]
@@ -92,19 +92,42 @@ function choose(j){
   if(!d.exam||tick())return
   d.exam.answers[d.exam.pos]=j;save();render();pop(1);return
  }
- if(locked)return
+ if(locked||tick())return
  selection=j;pop(1);render()
 }
 function grade(){
- if(selection===null||locked)return
- locked=true;let ok=Q[idx].a===selection;mark(idx,ok);save();render();pop(ok?7:4)
+ if(selection===null||locked||tick())return
+ locked=true;attempt=null;let ok=Q[idx].a===selection;mark(idx,ok);save();render();pop(ok?7:4)
  $('#feedback').scrollIntoView({block:'nearest'})
+}
+let attempt=null
+function retryPractice(){
+ attempt=null
+ render()
+}
+function timerHeader(title,step,total,desc,grid){
+ const number=(step+1)+' / '+total
+ return '<div class="spread timedHead"><div class="caption"><div class="spread"><b>'+title+'</b>'+(grid?'<button style="padding:5px 8px;background:#fff0be;font-size:14px" aria-label="문항 선택 '+number+'" onclick="openNumbers()">'+number+' ⌄</button>':'<small>'+number+'</small>')+'</div><small>'+desc+'</small><div class="timeTrack"><div id="timeFill" style="width:100%"></div></div></div><div class="coding-boy '+(locked?'finished':'')+'" id="clock"><span class="boy-terminal"><span role="timer" id="remaining">'+(locked?'완료':'')+'</span></span></div></div>'
+}
+function openNumbers(){
+ const box=document.createElement('dialog'),e=d.exam
+ box.id='numbers'
+ box.style.cssText="border:none;border-radius:22px;width:min(92vw,380px);color:#261e17;padding:20px"
+ box.innerHTML='<div class="spread"><b>문항 선택</b>'+btn('닫기','this.parentElement.parentElement.close()')+'</div><small>목록을 열어도 시간은 계속 흐릅니다.</small><div class="map">'+(e?Array.from({length:10},(_,n)=>btn(n+1,'seek('+n+')',(e.pos===n?'now ':'')+(e.answers[n]!=null?'marked':''))):Array.from({length:20},(_,n)=>btn((n+1)+(d.done[n]===undefined?'':d.done[n]?' ✓':' ×'),'jump('+n+')',idx===n?'now':''))).join('')+'</div>'
+ main.append(box);box.onclose=()=>box.remove();box.showModal()
 }
 function practice(){
  let review=mode===4,step=review?reviewIds.indexOf(idx):idx%10,total=review?reviewIds.length:10
- let next=review?(step+1===total?'go(4)':'idx=reviewIds['+(step+1)+'];locked=false;selection=null;render()'):idx===19?'go(3)':'jump('+(idx+1)+')'
+ let next=review?(step+1===total?'go(4)':'idx=reviewIds['+(step+1)+'];attempt=null;locked=false;selection=null;render()'):idx===19?'go(3)':'jump('+(idx+1)+')'
  let label=review&&step+1===total?'복습 마치기':!review&&idx===19?'시험 안내':!review&&idx===9?'사례 연습':'다음 문제'
- return '<div class="spread"><b>'+(review?'오답 복습':idx<10?'기본 연습 · OX':'사례 연습')+'</b><small>'+(step+1)+' / '+total+'</small></div>'+meter(step+1,total)+options(idx,selection,locked)+'<div id="feedback">'+(locked?explain(idx,selection)+btn(label,next,'dark wide'):'<button class="primary wide" onclick="grade()" '+(selection===null?'disabled':'')+'>정답 확인</button>')+'</div>'+(!review?'<div class="map">'+Array.from({length:20},(_,n)=>btn((n+1)+(d.done[n]===undefined?'':d.done[n]?' ✓':' ×'),'jump('+n+')',idx===n?'now':'')).join('')+'</div>':'')
+ const seconds=Q[idx].o.length===2?30:60
+ if(!locked&&!attempt)attempt={end:Date.now()+seconds*1000,seconds}
+ const out=!!attempt?.expired
+ const head=timerHeader(review?'오답 복습':idx<10?'기본 연습':'사례 연습',review?step:idx,review?total:20,locked?'채점 완료':(Q[idx].o.length===2?'OX':'5지선다')+' · 제한 시간 '+seconds+'초',!review)
+ const alert=out?'<section id="timeout" role="alert"><b>시간이 다 됐어요.</b><p>'+(selection===null?'같은 문제에 다시 도전해 보세요.':'선택한 답은 그대로 남아 있어요.')+'</p><button class="dark" id="retry" onclick="retryPractice()">다시 도전</button>'+btn('홈으로','go(0)')+'</section>':''
+ let choices=options(idx,selection,locked)
+ if(out)choices=choices.replaceAll('<button ','<button disabled ')
+ return head+alert+choices+'<div id="feedback">'+(locked?explain(idx,selection)+btn(label,next,'dark wide'):'<button class="primary wide" onclick="grade()" '+(selection===null||out?'disabled':'')+'>정답 확인</button>')+'</div>'
 }
 function wrong(){
  if(reviewIds.length)return practice()
@@ -122,7 +145,7 @@ function exam(){
  let e=d.exam,r=d.result
  if(!e)return '<h1>1단원 모의시험</h1><p>5지선다 10문항 · 10분 · 문항당 10점</p><p>시험 중에도 시간은 계속 흐릅니다. 시간이 끝나면 자동 제출하며, 미응답 문항은 오답으로 기록됩니다.</p>'+btn(r?'같은 시험 다시 풀기':'시험 시작','begin()','primary wide')+(r?'<div class="note"><b>'+(r.auto?'시간 종료 · 자동 제출':'제출 완료')+'</b><div class="score">'+r.score+'점</div>정답 '+r.score/10+' / 10 · 미응답 '+(10-Object.keys(r.answers).length)+'개</div>'+btn('오답 복습','go(4)','dark wide')+'<h2>문항별 해설</h2>'+Q.slice(20).map((q,j)=>'<details><summary>'+(q.a===r.answers[j]?'✓':'×')+' '+(j+1)+'. '+q.q+'</summary>'+options(20+j,r.answers[j],true).replace(/<h1>.*?<\/h1>/,'')+explain(j+20,r.answers[j])+'</details>').join(''):'')
  let j=e.pos
- return '<div class="spread timedHead"><div><b>단원 모의시험 · '+(j+1)+' / 10</b><br><small>응답 '+Object.keys(e.answers).length+'개 · 남은 시간</small></div><div class="coding-boy" id="clock"><span class="boy-terminal"><span role="timer" id="remaining"></span></span></div></div>'+options(20+j,e.answers[j],false)+'<div class="actions">'+(j?btn('이전','seek('+(j-1)+')'):'')+(j<9?btn('다음 문제','seek('+(j+1)+')','primary'):'')+btn('제출하기','submitExam()','dark')+'</div><div class="map">'+Array.from({length:10},(_,n)=>btn(n+1,'seek('+n+')',(j===n?'now ':'')+(e.answers[n]!=null?'marked':''))).join('')+'</div>'
+ return timerHeader('단원 모의시험',j,10,'응답 '+Object.keys(e.answers).length+'개 · 남은 시간',true)+options(20+j,e.answers[j],false)+'<div class="actions">'+(j?btn('이전','seek('+(j-1)+')'):'')+(j<9?btn('다음 문제','seek('+(j+1)+')','primary'):'')+btn('제출하기','submitExam()','dark')+'</div>'
 }
 function submitExam(){if(d.exam&&confirm('미응답 '+(10-Object.keys(d.exam.answers).length)+'개입니다. 제출할까요?'))submit(false)}
 function submit(auto){
@@ -132,16 +155,27 @@ function submit(auto){
  d.result={score,answers:e.answers,auto:auto||Date.now()>=e.end};d.exam=null;mode=3;save();render();if(!document.hidden)pop(7)
 }
 function tick(){
- if(!d.exam||!Q)return
- let n=Math.max(0,Math.ceil((d.exam.end-Date.now())/1000))
- if(!n){submit(true);return true}
- if($('#clock')){
- $('#clock').classList.toggle('urgent',n<=10)
- $('#remaining').textContent=[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':')
+ const active=d.exam||attempt
+ if(!active||!Q)return
+ const n=Math.max(0,Math.ceil((active.end-Date.now())/1000))
+ if(!n&&d.exam){submit(true);return true}
+ if(!n&&!active.expired){
+  active.expired=true
+  render()
+  if(!document.hidden){$('#retry').focus({preventScroll:true});pop(4)}
+  return true
  }
+ if($('#clock')){
+  $('#clock').classList.toggle('urgent',n<=10)
+  $('#clock').classList.toggle('finished',n===0)
+  $('#timeFill').style.width=Math.min(100,100*n/(active.seconds||600))+'%'
+  $('#remaining').textContent=[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':')
+  $('#remaining').setAttribute('aria-label','남은 시간 '+n+'초')
+ }
+ return n===0
 }
 fetch('./unit1.json').then(r=>r.json()).then(bank=>{
  C=bank.cards;Q=bank.questions
  go(d.exam?3:0);setInterval(tick,250);document.addEventListener('visibilitychange',tick)
 }).catch(()=>{main.innerHTML='<p>학습 자료를 불러오지 못했습니다.</p>'+btn('다시 열기','location.reload()','primary')})
-setTimeout(()=>$('.coding-loader').hidden=true,1200)
+setTimeout(()=>$('.coding-loader').hidden=true,1500)
